@@ -429,6 +429,9 @@ define Package/libopenssl-conf/install
 	touch $(1)/etc/config/openssl
 	$(if $(CONFIG_OPENSSL_ENGINE),,
 		$(SED) 's!engines = engines_sect!#&!' $(1)/etc/ssl/openssl.cnf)
+	$(if $(CONFIG_TARGET_zte),
+		$(SED) 's!^providers = provider_sect!&\nssl_conf = ssl_sect!' $(1)/etc/ssl/openssl.cnf; \
+		printf '\n[ssl_sect]\nsystem_default = system_default_sect\n\n[system_default_sect]\nOptions = KTLS\n' >> $(1)/etc/ssl/openssl.cnf)
 	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),
 		$(CP) ./files/devcrypto.cnf $(1)/etc/ssl/modules.cnf.d/
 		echo -e "config engine 'devcrypto'\n\toption enabled '1'\n\toption builtin '1'" >> $(1)/etc/config/openssl)
