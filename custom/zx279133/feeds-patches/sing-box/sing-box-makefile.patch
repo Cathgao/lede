@@ -1,0 +1,63 @@
+diff --git a/net/sing-box/Makefile b/net/sing-box/Makefile
+index 2e46079..e6d5bc5 100644
+--- a/net/sing-box/Makefile
++++ b/net/sing-box/Makefile
+@@ -121,6 +121,7 @@ GO_PKG_TAGS:=$(subst $(space),$(comma),$(strip \
+ 	$(if $(CONFIG_SING_BOX_BUILD_GRPC),with_grpc) \
+ 	$(if $(CONFIG_SING_BOX_BUILD_GVISOR),with_gvisor) \
+ 	$(if $(CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND),with_naive_outbound) \
++	$(if $(and $(CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND),$(CONFIG_USE_MUSL)),with_musl) \
+ 	$(if $(CONFIG_SING_BOX_BUILD_QUIC),with_quic) \
+ 	$(if $(CONFIG_SING_BOX_BUILD_TAILSCALE),with_tailscale) \
+ 	$(if $(CONFIG_SING_BOX_BUILD_UTLS),with_utls) \
+@@ -128,9 +129,50 @@ GO_PKG_TAGS:=$(subst $(space),$(comma),$(strip \
+ 	$(if $(CONFIG_SING_BOX_BUILD_WIREGUARD),with_wireguard) \
+ ))
+ 
++# Cronet's native archives contain LLVM bitcode. Use its matching LLD linker
++# while retaining OpenWrt's target GCC, sysroot, ABI flags and C runtime.
++ifeq ($(CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND),y)
++  CRONET_CLANG_VERSION:=llvmorg-24-init-3796-g20e97c4b-27
++  CRONET_CLANG_FILE:=clang-$(CRONET_CLANG_VERSION).tar.xz
++  CRONET_CLANG_DIR:=$(PKG_BUILD_DIR)/.cronet-clang
++  GO_PKG_VARS+=CGO_LDFLAGS_ALLOW='-l:libcronet[.]a'
++  TARGET_LDFLAGS:=$(filter-out -fuse-ld=%,$(TARGET_LDFLAGS)) -B$(CRONET_CLANG_DIR)/bin -fuse-ld=lld $(if $(filter arm i386 mipsel loongarch64,$(ARCH)),-Wl$(comma)-no-pie) $(if $(filter loongarch64,$(ARCH)),-Wl$(comma)--no-relax)
++
++  ifeq ($(HOST_OS)-$(HOST_ARCH),Linux-x86_64)
++    define Download/cronet-clang
++      URL:=https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64
++      URL_FILE:=$(CRONET_CLANG_FILE)
++      FILE:=$(CRONET_CLANG_FILE)
++      HASH:=968195fa0b49958e066695df2c7c985d169a20fa06eedb8fcef900a6030edcb0
++    endef
++    $(eval $(call Download,cronet-clang))
++  endif
++endif
++
+ define Package/sing-box/install
+ 	$(call GoPackage/Package/Install/Bin,$(1))
+ endef
+ 
++# Apply only to this package; runtime DT detection restricts use to ZX279133/ZX279132 without ARM AES.
++ifeq ($(GO_ARCH),arm64)
++  define Build/Compile
++	$(if $(filter y,$(CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND)), \
++		if [ ! -x "$(CRONET_CLANG_DIR)/bin/ld.lld" ]; then \
++			$(INSTALL_DIR) "$(CRONET_CLANG_DIR)" && \
++			$(TAR) -xJf "$(DL_DIR)/$(CRONET_CLANG_FILE)" -C "$(CRONET_CLANG_DIR)"; \
++		fi)
++	$(GO_PKG_VARS) python3 $(CURDIR)/zxsec/overlay.py --go go --out $(PKG_BUILD_DIR)/.zxsec-overlay
++	$(call GoPackage/Build/Compile,-overlay=$(PKG_BUILD_DIR)/.zxsec-overlay/overlay.json)
++  endef
++else ifeq ($(CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND),y)
++  define Build/Compile
++	if [ ! -x "$(CRONET_CLANG_DIR)/bin/ld.lld" ]; then \
++		$(INSTALL_DIR) "$(CRONET_CLANG_DIR)" && \
++		$(TAR) -xJf "$(DL_DIR)/$(CRONET_CLANG_FILE)" -C "$(CRONET_CLANG_DIR)"; \
++	fi
++	$(call GoPackage/Build/Compile)
++  endef
++endif
++
+ $(eval $(call GoBinPackage,sing-box))
+ $(eval $(call BuildPackage,sing-box))
