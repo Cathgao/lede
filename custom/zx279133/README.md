@@ -4,16 +4,15 @@ Self-contained bundle of all ZX279133/ZX279132 hardware-crypto and ZWRT feed cus
 
 ## Included in this branch (`zx279133-crypto`)
 
-1. `target/linux/zte/patches-7.3/259-crypto-zx279133-sec-cached-dst.patch`
-   - Adds opt-in split `WC-src + read-only cached-dst` arena to `/dev/zx279133-sec` (`ZX_SEC_ARENA_F_SPLIT_DST` / `ZX_SEC_OP_F_CACHED_DST`).
-   - Raises default `sec_spin_us` from `15` to `60` us to avoid `usleep_range(25, 60)` under `PD0-mux`.
-2. `package/libs/openssl/Makefile`
+1. `package/libs/openssl/Makefile`
    - Enables global `Options = KTLS` in `/etc/ssl/openssl.cnf` on `CONFIG_TARGET_zte`.
-3. `custom/zx279133/`
+2. `custom/zx279133/`
    - `feeds-patches/xray-core/200-zx279133-sec-aes-gcm.patch`
    - `feeds-patches/mihomo/200-zx279133-sec-aes-gcm.patch`
    - `feeds-patches/sing-box/{zxsec/,sing-box-makefile.patch}` (includes Cronet/Naive `ld.lld` + `with_musl` fix)
    - `sync.sh`: sparse-syncs `luci-app-lumen` and `luci-app-prism` from `fxfall/ZWRT` (`next`) and applies all `feeds/packages` overlays idempotently.
+
+> Note: `259-crypto-zx279133-sec-cached-dst.patch` was removed after upstream `258-crypto-zx279133-ipsec-ktls-opt.patch` (`c6e446b17`) enabled WB cached `/dev/zx279133-sec` arena by default (`sec_cached_arena=1`) and raised `sec_spin_us` to `150`. The overlays above automatically fall back to the single arena (now WB cached by default upstream). The earlier `zte-iptv` `chain-pre` fix (`c37135a9f`) is also already included upstream.
 
 ## Daily Upstream Sync (Zero-Conflict Workflow)
 
